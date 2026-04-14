@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teachable Machine Image Model</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        .main-container {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .card {
+            border: none;
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            backdrop-filter: blur(10px);
+            background: rgba(255, 255, 255, 0.95);
+        }
+        .webcam-container {
+            position: relative;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            background: #000;
+        }
+        .webcam-canvas {
+            width: 100% !important;
+            height: auto !important;
+            display: block;
+        }
+        .start-btn {
+            background: linear-gradient(45deg, #ff6b6b, #feca57);
+            border: none;
+            border-radius: 50px;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: white;
+            box-shadow: 0 10px 30px rgba(255, 107, 107, 0.4);
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .start-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 15px 40px rgba(255, 107, 107, 0.6);
+            color: white;
+        }
+        .start-btn:active {
+            transform: translateY(-1px);
+        }
+        .prediction-item {
+            background: linear-gradient(90deg, rgba(108, 126, 255, 0.1), rgba(118, 75, 162, 0.1));
+            border-radius: 12px;
+            padding: 15px;
+            margin-bottom: 10px;
+            border-left: 4px solid #667eea;
+            transition: all 0.3s ease;
+        }
+        .prediction-item:hover {
+            transform: translateX(5px);
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+        }
+        .progress {
+            height: 12px;
+            border-radius: 10px;
+            background: rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        .progress-bar {
+            border-radius: 10px;
+            transition: width 0.5s ease;
+            font-weight: 600;
+        }
+        .label-name {
+            font-weight: 700;
+            color: #333;
+            font-size: 1.1rem;
+            margin-bottom: 8px;
+        }
+        .confidence {
+            font-size: 0.9rem;
+            color: #666;
+            font-weight: 500;
+        }
+        .title {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            font-weight: 800;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        @media (max-width: 768px) {
+            .main-container {
+                padding: 10px;
+            }
+            .start-btn {
+                padding: 12px 30px;
+                font-size: 1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid py-5">
+        <div class="main-container">
+            <div class="card p-4 p-md-5">
+                <h1 class="title display-4 mb-4">
+                    <i class="fas fa-camera me-3"></i>
+                    Teachable Machine
+                </h1>
+                
+                <div class="text-center mb-5">
+                    <button type="button" class="btn start-btn btn-lg" onclick="init()">
+                        <i class="fas fa-play-circle me-2"></i>
+                        Iniciar Câmera
+                    </button>
+                </div>
+                
+                <div class="row">
+                    <div class="col-md-6 mb-4">
+                        <div id="webcam-container" class="webcam-container">
+                            <div class="text-center p-5 text-white">
+                                <i class="fas fa-video fa-3x mb-3 opacity-50"></i>
+                                <p class="mb-0">Câmera será exibida aqui</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div id="label-container"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <script type="text/javascript">
+        // the link to your model provided by Teachable Machine export panel
+        const URL = "https://teachablemachine.withgoogle.com/models/cvXUQpC9D/";
+
+        let model, webcam, labelContainer, maxPredictions;
+
+        // Load the image model and setup the webcam
+        async function init() {
+            const modelURL = URL + "model.json";
+            const metadataURL = URL + "metadata.json";
+
+            try {
+                // load the model and metadata
+                model = await tmImage.load(modelURL, metadataURL);
+                maxPredictions = model.getTotalClasses();
+
+                // Convenience function to setup a webcam
+                const flip = true;
+                webcam = new tmImage.Webcam(400, 400, flip);
+                await webcam.setup();
+                await webcam.play();
+                window.requestAnimationFrame(loop);
+
+                // append elements to the DOM
+                document.getElementById("webcam-container").innerHTML = '';
+                document.getElementById("webcam-container").appendChild(webcam.canvas);
+                
+                labelContainer = document.getElementById("label-container");
+                labelContainer.innerHTML = '';
+                
+                for (let i = 0; i < maxPredictions; i++) {
+                    const predictionDiv = document.createElement("div");
+                    predictionDiv.className = "prediction-item";
+                    predictionDiv.innerHTML = `
+                        <div class="label-name">Carregando...</div>
+                        <div class="d-flex align-items-center">
+                            <div class="progress flex-grow-1 me-3">
+                                <div class="progress-bar" role="progressbar" style="width: 0%"></div>
+                            </div>
+                            <span class="confidence">0%</span>
+                        </div>
+                    `;
+                    labelContainer.appendChild(predictionDiv);
+                }
+
+                // Hide start button after init
+                document.querySelector('.start-btn').style.display = 'none';
+                
+            } catch (error) {
+                alert('Erro ao carregar o modelo ou acessar a câmera: ' + error.message);
+            }
+        }
+
+        async function loop() {
+            webcam.update();
+            await predict();
+            window.requestAnimationFrame(loop);
+        }
+
+        // run the webcam image through the image model
+        async function predict() {
+            const prediction = await model.predict(webcam.canvas);
+            for (let i = 0; i < maxPredictions; i++) {
+                const classPrediction = prediction[i];
+                const probability = (classPrediction.probability * 100).toFixed(1);
+                
+                const predictionDiv = labelContainer.childNodes[i];
+                const labelName = predictionDiv.querySelector('.label-name');
+                const progressBar = predictionDiv.querySelector('.progress-bar');
+                const confidenceSpan = predictionDiv.querySelector('.confidence');
+                
+                labelName.textContent = classPrediction.className;
+                progressBar.style.width = probability + '%';
+                progressBar.setAttribute('aria-valuenow', probability);
+                progressBar.textContent = probability + '%';
+                confidenceSpan.textContent = probability + '%';
+                
+                // Color the progress bar based on confidence
+                if (probability > 70) {
+                    progressBar.className = 'progress-bar bg-success';
+                } else if (probability > 40) {
+                    progressBar.className = 'progress-bar bg-warning';
+                } else {
+                    progressBar.className = 'progress-bar bg-secondary';
+                }
+            }
+        }
+    </script>
+</body>
+</html>
